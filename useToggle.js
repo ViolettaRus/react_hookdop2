@@ -1,43 +1,74 @@
-import { useReducer } from 'react';
+import { useReducer, useMemo, useCallback } from 'react';
+
+/**
+ * @typedef {Object} ToggleAction
+ * @property {'SET_VALUE' | 'TOGGLE'} type - Тип действия
+ * @property {any} [value] - Значение для установки (только для SET_VALUE)
+ */
+
+const DEFAULT_VALUES = [true, false];
+
+const ACTION_TYPES = {
+  SET_VALUE: 'SET_VALUE',
+  TOGGLE: 'TOGGLE',
+};
+
+/**
+ * Создает reducer для переключения между значениями
+ * @param {readonly any[]} toggleValues - Массив значений для переключения
+ * @returns {(state: any, action: ToggleAction) => any} Reducer функция
+ */
+const createToggleReducer = (toggleValues) => (state, action) => {
+  switch (action.type) {
+    case ACTION_TYPES.SET_VALUE:
+      return action.value;
+    
+    case ACTION_TYPES.TOGGLE:
+    default: {
+      const currentIndex = toggleValues.indexOf(state);
+      const nextIndex = (currentIndex + 1) % toggleValues.length;
+      return toggleValues[nextIndex];
+    }
+  }
+};
 
 /**
  * Хук для переключения между значениями в массиве
- * @param {Array} values - Массив значений для переключения (по умолчанию [true, false])
- * @returns {[any, Function]} - Текущее значение и функция переключения
+ * @param {any[]} [values] - Массив значений для переключения (по умолчанию [true, false])
+ * @returns {[any, (value?: any) => void]} - Текущее значение и функция переключения
+ * 
+ * @example
+ * const [value, toggle] = useToggle(['blue', 'orange', 'cyan']);
+ * toggle(); // Переключает на следующее значение
+ * toggle('blue'); // Устанавливает конкретное значение
  */
-export function useToggle(values) {
-  // Если значения не переданы, используем [true, false] по умолчанию
-  const toggleValues = values || [true, false];
+export const useToggle = (values) => {
+  // Мемоизируем массив значений, чтобы избежать пересоздания при каждом рендере
+  const toggleValues = useMemo(
+    () => values ?? DEFAULT_VALUES,
+    [values]
+  );
 
-  // Начальное значение - первый элемент массива
+  // Мемоизируем reducer, чтобы не создавать его заново при каждом рендере
+  const toggleReducer = useMemo(
+    () => createToggleReducer(toggleValues),
+    [toggleValues]
+  );
+
   const initialState = toggleValues[0];
-
-  // Reducer для управления состоянием
-  function toggleReducer(state, action) {
-    // Если передан конкретное значение, устанавливаем его
-    if (action.type === 'SET_VALUE') {
-      return action.value;
-    }
-    
-    // Иначе переключаем на следующее значение
-    const currentIndex = toggleValues.indexOf(state);
-    const nextIndex = (currentIndex + 1) % toggleValues.length;
-    return toggleValues[nextIndex];
-  }
-
   const [value, dispatch] = useReducer(toggleReducer, initialState);
 
-  // Функция переключения
-  function toggle(newValue) {
-    if (newValue !== undefined) {
-      // Если передано конкретное значение, устанавливаем его
-      dispatch({ type: 'SET_VALUE', value: newValue });
-    } else {
-      // Иначе переключаем на следующее значение
-      dispatch({ type: 'TOGGLE' });
-    }
-  }
+  // Мемоизируем функцию переключения для стабильности ссылки
+  const toggle = useCallback(
+    (newValue) => {
+      if (newValue !== undefined) {
+        dispatch({ type: ACTION_TYPES.SET_VALUE, value: newValue });
+      } else {
+        dispatch({ type: ACTION_TYPES.TOGGLE });
+      }
+    },
+    []
+  );
 
   return [value, toggle];
-}
-
+};
